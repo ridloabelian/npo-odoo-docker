@@ -11,33 +11,27 @@ LABEL description="Odoo 20/19/18 Community Edition dengan dependensi Python leng
 
 USER root
 
-# Pasang paket sistem Debian yang diperlukan untuk kompilasi C, manipulasi XML/PDF, dan utilitas
+# Pasang utilitas sistem ringan dan pustaka biner OS (menghindari konflik libpq5 PGDG vs libpq-dev Ubuntu)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    python3-dev \
-    libpq-dev \
-    libxml2-dev \
-    libxslt1-dev \
-    zlib1g-dev \
-    libffi-dev \
     git \
     curl \
     ca-certificates \
+    python3-pip \
+    python3-pil \
+    python3-cryptography \
     && rm -rf /var/lib/apt/lists/*
 
 # Pasang pustaka Python penting untuk ekosistem ERP Nirlaba Indonesia:
 # - num2words: Konversi angka nominal ke huruf terbilang Rupiah pada Akta Ikrar Wakaf, Bukti Setor Zakat (BSZ) & Kuitansi Donasi
 # - openpyxl & xlsxwriter: Ekspor laporan keuangan PSAK 412 / PSAK 109 / ISAK 35 (Neraca, Posisi Keuangan, Arus Kas, Perubahan Aset Neto) ke Excel
-# - qrcode[pil]: Pembuatan QR Code verifikasi keaslian Sertifikat Wakaf BWI, BSZ BAZNAS & Bukti Penerimaan Donasi
+# - qrcode: Pembuatan QR Code verifikasi keaslian Sertifikat Wakaf BWI, BSZ BAZNAS & Bukti Penerimaan Donasi (menggunakan python3-pil OS)
 # - phonenumbers: Format dan validasi nomor telepon/WhatsApp wakif, muzakki, donatur, dan mustahik di Indonesia
-# - cryptography: Kebutuhan keamanan enkripsi data dan integrasi API
 RUN pip3 install --no-cache-dir --break-system-packages \
     num2words \
     openpyxl \
     xlsxwriter \
-    "qrcode[pil]" \
-    phonenumbers \
-    cryptography
+    qrcode \
+    phonenumbers
 
 # Buat direktori kustom addons jika belum ada dan pastikan kepemilikan oleh user odoo
 RUN mkdir -p /mnt/extra-addons && chown -R odoo:odoo /mnt/extra-addons

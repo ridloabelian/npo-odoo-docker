@@ -83,4 +83,4 @@ jobs:
           echo "Building image with ODOO_BASE_IMAGE=${ODOO_IMAGE}"
           docker build --build-arg "ODOO_BASE_IMAGE=${ODOO_IMAGE}" -t npo-odoo:ci .
           docker run --rm --entrypoint python3 npo-odoo:ci -c \
-            "import num2words, openpyxl, xlsxwriter, qrcode, phonenumbers, cryptography; print('All Python dependencies verified OK')"
+            "import num2words, openpyxl, xlsxwriter, qrcode, phonenumbers, cryptography; from PIL import Image; img = qrcode.make('NPO-OK'); assert img.size[0] > 0; print('All Python dependencies verified OK')"
