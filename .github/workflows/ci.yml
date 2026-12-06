@@ -1,4 +1,4 @@
-name: OCA & Python Linting CI
+name: NPO Odoo Docker CI
 
 on:
   push:
@@ -7,48 +7,80 @@ on:
     branches: [ "20.0", "19.0", "18.0", "main" ]
 
 jobs:
-  lint-and-validate:
+  validate-and-build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Validate XML Syntax
+      - name: Lint Bash Scripts (bash -n & shellcheck)
         run: |
-          python3 -c "
-          import xml.etree.ElementTree as ET
-          import glob
-          xml_files = sorted(glob.glob('**/*.xml', recursive=True))
-          print(f'Checking {len(xml_files)} XML files...')
-          for f in xml_files:
-              try:
-                  ET.parse(f)
-              except Exception as e:
-                  print(f'ERROR parsing {f}: {e}')
-                  exit(1)
-          print('All XML files are valid.')
-          "
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y shellcheck
+          fi
+          bash -n init-setup.sh scripts/*.sh
+          shellcheck -x init-setup.sh scripts/*.sh
 
-      - name: Compile Python Files
+      - name: Repository Hygiene Check
         run: |
-          python3 -m py_compile waqf_core/*.py waqf_core/models/*.py
-          python3 -m py_compile l10n_id_waqf_psak112/*.py l10n_id_waqf_psak112/models/*.py
-          echo "All Python files compiled successfully."
+          broken_links=$(find . -type l ! -exec test -e {} \; -print)
+          if [ -n "$broken_links" ]; then
+            echo "Found broken symlinks:"
+            echo "$broken_links"
+            exit 1
+          fi
+          for forbidden in .env config/odoo.conf; do
+            if git ls-files --error-unmatch "$forbidden" >/dev/null 2>&1; then
+              echo "Forbidden runtime/secret file tracked in git: $forbidden"
+              exit 1
+            fi
+          done
+          for legacy_dir in waqf_core waqf_distribution waqf_asset_management l10n_id_waqf_psak112; do
+            if [ -e "$legacy_dir" ]; then
+              echo "Legacy duplicate module directory still exists at root: $legacy_dir"
+              exit 1
+            fi
+          done
+          echo "Repository hygiene check passed."
 
-      - name: Check Manifest Integrity
+      - name: Validate Docker Compose & Odoo Config Template
         run: |
-          python3 -c "
-          import ast
-          for manifest_path in ['waqf_core/__manifest__.py', 'l10n_id_waqf_psak112/__manifest__.py']:
-              with open(manifest_path) as f:
-                  m = ast.literal_eval(f.read())
-                  assert m.get('name'), f'Missing name in {manifest_path}'
-                  assert m.get('license') == 'LGPL-3', f'License must be LGPL-3 in {manifest_path}'
-                  assert m.get('installable') is True, f'Must be installable in {manifest_path}'
-                  print(f'Valid manifest: {m[\"name\"]} (v{m[\"version\"]})')
-          "
+          cp .env.example .env
+          set -a
+          source .env
+          set +a
+          python3 -c '
+          import os, re
+          from pathlib import Path
+          tpl = Path("config/odoo.conf.template").read_text()
+          def repl(m):
+              k = m.group(1)
+              if k not in os.environ:
+                  raise KeyError(f"Missing {k} in .env.example")
+              return os.environ[k]
+          rendered = re.sub(r"\$\{([A-Z0-9_]+)\}", repl, tpl)
+          Path("config/odoo.conf").write_text(rendered)
+          '
+          if grep -qE '\$\{[A-Z0-9_]+\}' config/odoo.conf; then
+            echo "Unreplaced placeholders found in config/odoo.conf"
+            exit 1
+          fi
+          docker compose config -q
+          rm -f .env config/odoo.conf
+          echo "Docker Compose and odoo.conf.template validated."
+
+      - name: Validate Caddyfile
+        run: |
+          docker run --rm \
+            -v "$PWD/config/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -e DOMAIN_NAME=erp.example.org \
+            -e ACME_EMAIL=admin@example.org \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+
+      - name: Build & Smoke-Test Dockerfile
+        run: |
+          ODOO_IMAGE=$(grep -E '^ODOO_IMAGE=' .env.example | cut -d'=' -f2-)
+          echo "Building image with ODOO_BASE_IMAGE=${ODOO_IMAGE}"
+          docker build --build-arg "ODOO_BASE_IMAGE=${ODOO_IMAGE}" -t npo-odoo:ci .
+          docker run --rm --entrypoint python3 npo-odoo:ci -c \
+            "import num2words, openpyxl, xlsxwriter, qrcode, phonenumbers, cryptography; print('All Python dependencies verified OK')"

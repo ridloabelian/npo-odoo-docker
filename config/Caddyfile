@@ -25,7 +25,7 @@
         X-Frame-Options "SAMEORIGIN"
         X-XSS-Protection "1; mode=block"
         Referrer-Policy "strict-origin-when-cross-origin"
-        Permissions-Policy "geolocation=(), camera=(), microphone=()"
+        Permissions-Policy "geolocation=(self), camera=(self), microphone=()"
         -Server
     }
 
@@ -35,9 +35,7 @@
     # --------------------------------------------------------------------------
     handle /websocket* {
         reverse_proxy web:8072 {
-            header_up Host {host}
             header_up X-Real-IP {remote_host}
-            header_up X-Forwarded-For {remote_host}
             header_up X-Forwarded-Proto {scheme}
         }
     }
@@ -45,9 +43,7 @@
     # Kompatibilitas Odoo 16/17 longpolling
     handle /longpolling* {
         reverse_proxy web:8072 {
-            header_up Host {host}
             header_up X-Real-IP {remote_host}
-            header_up X-Forwarded-For {remote_host}
             header_up X-Forwarded-Proto {scheme}
         }
     }
@@ -58,9 +54,7 @@
     # --------------------------------------------------------------------------
     handle {
         reverse_proxy web:8069 {
-            header_up Host {host}
             header_up X-Real-IP {remote_host}
-            header_up X-Forwarded-For {remote_host}
             header_up X-Forwarded-Proto {scheme}
             transport http {
                 response_header_timeout 3600s
