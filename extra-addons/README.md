@@ -1,61 +1,61 @@
-# Direktori Modul Tambahan Odoo Wakaf (Extra Addons)
+# Direktori Modul Ekosistem Nirlaba (`extra-addons`)
 
 Direktori ini di-*mount* langsung ke dalam container Odoo pada path `/mnt/extra-addons`.
 
-## 📦 Struktur Modul Ekosistem Amal Produktif, FWP & ANI
-
-Modul-modul sistem ERP Wakaf hasil kolaborasi Amal Produktif, FWP, dan Asosiasi Nazhir Indonesia (ANI) yang direkomendasikan meliputi:
-
-1. **`waqf_core`**
-   - Manajemen Master Data: Profil Nazhir, Data Wakif (Individu & Korporasi), Data Mauquf 'Alaih.
-   - Manajemen Legalitas: Akta Ikrar Wakaf (AIW), Akta Pengganti AIW (APAIW), Sertifikasi Tanah & BPN.
-   - Standar Kompetensi LSP BWI (Lembaga Sertifikasi Profesi Badan Wakaf Indonesia).
-
-2. **`l10n_id_waqf_psak112`**
-   - Bagan Akun Standar Akuntansi Wakaf (COA PSAK 412 / sebelumnya PSAK 112).
-   - Laporan Posisi Keuangan Entitas Wakaf (Neraca).
-   - Laporan Rincian Aset Wakaf (Aset Wakaf Tidak Bergerak & Bergerak).
-   - Laporan Aktivitas Wakaf (Penerimaan, Pengelolaan, dan Penyaluran Manfaat).
-   - Laporan Arus Kas Entitas Wakaf.
-   - Catatan atas Laporan Keuangan (CALK) otomatis.
-
-3. **`waqf_cash`**
-   - Pengelolaan Wakaf Uang & Wakaf Melalui Uang.
-   - Integrasi instrumen investasi syariah (Deposito Mudharabah, Cash Waqf Linked Sukuk / CWLS, SBSN).
-
-4. **`waqf_property`**
-   - Pengelolaan Aset Wakaf Produktif (Tanah, Ruko, Rumah Sakit, Sekolah, Kebun).
-   - Manajemen Kontrak Sewa & Utilisasi Aset.
-
-5. **`waqf_distribution`**
-   - Penyaluran Surplus & Hasil Kelolaan Wakaf kepada Mauquf 'Alaih (Asasi & Non-Asasi).
-   - Hak Pengelolaan Nazhir (Maksimal 10% sesuai UU No. 41 Tahun 2004).
+Saat Anda menjalankan `./init-setup.sh` atau `./scripts/download-modules.sh`, repositori modul yang sesuai dengan profil (`NPO_PROFILE`) akan dikloning ke subdirektori di dalam `extra-addons/` ini dan didaftarkan otomatis di `addons_path` pada `config/odoo.conf`.
 
 ---
 
-## 🚀 Cara Menambahkan Modul Baru
+## Struktur Ekosistem Modul
 
-### Opsi A: Menggunakan Script Otomatis
-Jalankan skrip helper yang telah disediakan di root proyek:
+### 1. `npo-core-modules` (Fondasi Bersama Semua Profil)
+- `npo_partner_id`: Master data kependudukan Indonesia (NIK, KK, NPWP 16 digit, NIB, kode wilayah Kemendagri).
+- `npo_assessment`: Engine asesmen kelayakan penerima manfaat berbasis skor dan verifikasi lapangan.
+- `npo_disbursement_base`: Engine standar pencairan, persetujuan berjenjang, dan pelaporan penyaluran dana/manfaat.
+
+### 2. `waqf-odoo-modules` (Profil 1 & 4 — Sektor Wakaf / BWI)
+- `waqf_core`: Pendaftaran wakif, jenis wakaf (uang, aset bergerak, tidak bergerak), Akta Ikrar Wakaf (AIW), dan Sertifikat Wakaf.
+- `l10n_id_waqf_psak112`: Bagan Akun Standar (COA) PSAK 412 (sebelumnya PSAK 112), Neraca, Laporan Rincian Aset Wakaf, Laporan Aktivitas, Perubahan Aset Neto, dan Hak Nazhir 10%.
+- `waqf_asset_management`: Inventarisasi tanah wakaf, sertifikasi BPN, status produktif aset, koordinat GPS, dan inspeksi berkala.
+- `waqf_distribution`: Program penyaluran hasil kelolaan wakaf kepada Mauquf 'Alaih beserta Berita Acara Serah Terima (BAST).
+
+### 3. `zakat-odoo-modules` (Profil 2 & 4 — Sektor Zakat / BAZNAS)
+- `zakat_core`: Manajemen Muzakki, Mustahik (8 Asnaf BAZNAS), dan Kalkulator Nisab otomatis (Maal, Profesi, Fitrah, Pertanian).
+- `l10n_id_zakat_psak109`: Bagan Akun Standar (COA) PSAK 109 (Dana Zakat, Infak/Sedekah, Amil, Non-Halal) dan Laporan Perubahan Dana.
+- `zakat_distribution`: Penyaluran dana 8 asnaf (Program Konsumtif & Produktif pemberdayaan ekonomi).
+- `zakat_simba_export`: Ekspor pelaporan SiMBA BAZNAS dan penerbitan Bukti Setor Zakat (BSZ) ber-QR Code.
+
+### 4. `lks-odoo-modules` (Profil 3 & 4 — Sektor LKS / Panti Sosial / Kemensos)
+- `lks_core`: Registrasi Pemerlu Pelayanan Kesejahteraan Sosial (PPKS), Buku Induk Panti, dan kapasitas asrama/kamar.
+- `l10n_id_nonprofit_isak35`: Akuntansi entitas berorientasi nonlaba ISAK 35 (Laporan Posisi Keuangan, Penghasilan Komprehensif, Arus Kas).
+- `lks_social_care`: Asuhan sosial klaster anak, lansia, disabilitas, monitoring tumbuh kembang dan rekam medis sosial.
+- `lks_balaks_compliance`: Instrumen akreditasi Badan Akreditasi Lembaga Kesejahteraan Sosial (BALAKS) & ekspor SIKS-NG Kemensos RI.
+
+---
+
+## Cara Memperbarui atau Menambah Modul
+
+### Opsi A: Menggunakan Skrip Otomatis (Direkomendasikan)
+Jalankan dari root proyek:
 ```bash
 ./scripts/download-modules.sh
 ```
 
-### Opsi B: Kloning Manual via Git
+### Opsi B: Kloning Manual ke `extra-addons/`
 ```bash
 cd extra-addons
-git clone https://github.com/ridloabelian/waqf-odoo-modules.git
+git clone -b 18.0 https://github.com/ridloabelian/waqf-odoo-modules.git
 ```
+Pastikan path folder tersebut tercantum di `ODOO_ADDONS_PATH` di `.env` dan `addons_path` di `config/odoo.conf`.
 
-### Opsi C: Mengunggah Folder Modul Sendiri
-Salin folder modul Anda langsung ke dalam folder `extra-addons/` ini. Pastikan folder memiliki file `__manifest__.py` dan `__init__.py`.
+### Opsi C: Menambah Modul Kustom Sendiri
+Letakkan folder modul Anda langsung di dalam `extra-addons/<nama_modul>/` (pastikan terdapat `__manifest__.py` dan `__init__.py`). Path `/mnt/extra-addons` sudah otomatis termasuk dalam `addons_path`.
 
 ---
 
-## 🔄 Aktivasi Modul di Odoo Web UI
+## Aktivasi Modul di Antarmuka Web Odoo
 1. Masuk ke Odoo sebagai **Administrator**.
 2. Buka menu **Settings** -> gulir ke bawah -> klik **Activate the developer mode**.
-3. Buka menu **Apps** (Aplikasi).
-4. Klik tombol **Update Apps List** pada navigasi atas, lalu konfirmasi.
-5. Hapus filter default `"Apps"` di kotak pencarian, lalu ketik nama modul (contoh: `waqf` atau `psak112`).
-6. Klik tombol **Activate / Install**.
+3. Buka menu **Apps** -> klik **Update Apps List** pada navigasi atas, lalu konfirmasi.
+4. Hapus filter default `Apps` di kotak pencarian, lalu cari modul yang diinginkan (misalnya `waqf`, `zakat`, `lks`, atau `psak`).
+5. Klik **Activate / Install**.

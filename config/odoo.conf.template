@@ -1,6 +1,6 @@
 [options]
 ; ==============================================================================
-; KONFIGURASI PRODUKSI ODOO 19 / 18 LTS - NPO ODOO DOCKER
+; KONFIGURASI PRODUKSI ODOO 20 / 19 / 18 LTS - NPO ODOO DOCKER
 ; Sistem ERP Terpadu Nirlaba Indonesia (PSAK 412, PSAK 109, ISAK 35)
 ; ==============================================================================
 
@@ -15,6 +15,7 @@ admin_passwd = ${ADMIN_PASSWORD}
 ; Proteksi keamanan produksi: Sembunyikan pemilih database dari publik
 ; Nilai diset False di produksi untuk mencegah enumerasi database & akses sembarangan
 list_db = ${LIST_DB}
+dbfilter = ${ODOO_DBFILTER}
 
 ; Aktifkan proxy mode agar Odoo mengenali header X-Forwarded-* dari Caddy Reverse Proxy
 proxy_mode = True
@@ -22,7 +23,6 @@ proxy_mode = True
 ; --- Konfigurasi Port & Jaringan Internal ---
 http_interface = 0.0.0.0
 http_port = 8069
-xmlrpc_port = 8069
 gevent_port = 8072
 
 ; --- Multi-Worker Tuning (Optimasi VPS 4 GB - 16 GB RAM) ---

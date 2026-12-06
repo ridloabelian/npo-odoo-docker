@@ -14,13 +14,13 @@ cd "$PROJECT_ROOT"
 
 # Muat variabel lingkungan dari .env jika ada
 if [[ -f "$PROJECT_ROOT/.env" ]]; then
-    # shellcheck disable=SC1091
     set -a
+    # shellcheck source=/dev/null
     source "$PROJECT_ROOT/.env"
     set +a
 fi
 
-BRANCH="${MODULES_BRANCH:-19.0}"
+BRANCH="${MODULES_BRANCH:-18.0}"
 PROFILE="${NPO_PROFILE:-1}"
 
 echo "===================================================================="
@@ -33,11 +33,42 @@ echo "===================================================================="
 
 mkdir -p "$EXTRA_ADDONS_DIR"
 
+# Bersihkan symlink warisan di tingkat atas ./extra-addons (jika ada)
+find "$EXTRA_ADDONS_DIR" -maxdepth 1 -type l -delete 2>/dev/null || true
+
+get_repo_url() {
+    local repo_name="$1"
+    case "$repo_name" in
+        npo-core-modules)
+            printf '%s' "${NPO_CORE_REPO:-https://github.com/ridloabelian/npo-core-modules.git}"
+            ;;
+        waqf-odoo-modules)
+            printf '%s' "${WAQF_MODULES_REPO:-https://github.com/ridloabelian/waqf-odoo-modules.git}"
+            ;;
+        zakat-odoo-modules)
+            printf '%s' "${ZAKAT_MODULES_REPO:-https://github.com/ridloabelian/zakat-odoo-modules.git}"
+            ;;
+        lks-odoo-modules)
+            printf '%s' "${LKS_MODULES_REPO:-https://github.com/ridloabelian/lks-odoo-modules.git}"
+            ;;
+        *)
+            printf 'https://github.com/ridloabelian/%s.git' "$repo_name"
+            ;;
+    esac
+}
+
 sync_one_repo() {
     local REPO_NAME="$1"
-    local REPO_URL_DEFAULT="https://github.com/ridloabelian/${REPO_NAME}.git"
+    local REPO_URL
+    REPO_URL=$(get_repo_url "$REPO_NAME")
     local TARGET_DIR="$EXTRA_ADDONS_DIR/${REPO_NAME}"
     local LOCAL_SOURCE="$PROJECT_ROOT/${REPO_NAME}"
+    local -a CANDIDATE_BRANCHES=("$BRANCH")
+    local b
+
+    if [[ "$BRANCH" != "main" ]]; then
+        CANDIDATE_BRANCHES+=("main")
+    fi
 
     echo ""
     echo "→ Memproses repositori: ${REPO_NAME}"
@@ -46,27 +77,44 @@ sync_one_repo() {
         echo "  Menggunakan sumber lokal dari $LOCAL_SOURCE..."
         rm -rf "$TARGET_DIR"
         cp -r "$LOCAL_SOURCE" "$TARGET_DIR"
-    elif [[ -d "$TARGET_DIR/.git" ]]; then
-        echo "  Memperbarui modul via git pull..."
-        git -C "$TARGET_DIR" checkout "$BRANCH" 2>/dev/null || true
-        git -C "$TARGET_DIR" pull --ff-only 2>/dev/null || true
-    else
-        echo "  Mengkloning dari ${REPO_URL_DEFAULT}..."
-        git clone --branch "$BRANCH" --depth 1 "$REPO_URL_DEFAULT" "$TARGET_DIR" 2>/dev/null || {
-            echo "  [WARN] Kloning remote tidak dapat diselesaikan. Menyiapkan direktori lokal..."
-            mkdir -p "$TARGET_DIR"
-        }
+        return 0
     fi
 
-    # Link module individual ke ./extra-addons
-    if [[ -d "$TARGET_DIR" ]]; then
-        for item in "$TARGET_DIR"/*; do
-            if [[ -d "$item" && -f "$item/__manifest__.py" ]]; then
-                local module_name
-                module_name=$(basename "$item")
-                ln -sfn "../${REPO_NAME}/${module_name}" "$EXTRA_ADDONS_DIR/${module_name}" 2>/dev/null || true
+    if [[ -d "$TARGET_DIR/.git" ]]; then
+        if [[ -n "$(git -C "$TARGET_DIR" status --porcelain 2>/dev/null)" ]]; then
+            echo "  [WARN] Working tree $TARGET_DIR memiliki perubahan lokal; lewati update otomatis."
+            return 0
+        fi
+
+        echo "  Memperbarui modul via shallow fetch..."
+        local updated=false
+        for b in "${CANDIDATE_BRANCHES[@]}"; do
+            if git -C "$TARGET_DIR" fetch --depth 1 origin "$b" 2>/dev/null; then
+                git -C "$TARGET_DIR" checkout -B "$b" FETCH_HEAD >/dev/null 2>&1
+                echo "  ✓ Modul ${REPO_NAME} diperbarui ke branch ${b}."
+                updated=true
+                break
             fi
         done
+        if [[ "$updated" != "true" ]]; then
+            echo "  [WARN] Gagal memperbarui ${REPO_NAME} dari remote; mempertahankan versi lokal."
+        fi
+        return 0
+    fi
+
+    echo "  Mengkloning dari ${REPO_URL} (branch: ${BRANCH})..."
+    local cloned=false
+    for b in "${CANDIDATE_BRANCHES[@]}"; do
+        if git clone --branch "$b" --depth 1 "$REPO_URL" "$TARGET_DIR" 2>/dev/null; then
+            echo "  ✓ Kloning modul ${REPO_NAME} (branch ${b}) berhasil."
+            cloned=true
+            break
+        fi
+    done
+
+    if [[ "$cloned" != "true" ]]; then
+        echo "  [WARN] Kloning remote tidak dapat diselesaikan. Menyiapkan direktori lokal..."
+        mkdir -p "$TARGET_DIR"
     fi
 }
 
@@ -89,15 +137,19 @@ case "$PROFILE" in
         sync_one_repo "zakat-odoo-modules"
         sync_one_repo "lks-odoo-modules"
         ;;
+    *)
+        echo "[ERROR] NPO_PROFILE tidak valid: '$PROFILE' (harus 1, 2, 3, atau 4)." >&2
+        exit 1
+        ;;
 esac
 
-# Set permission
-chmod -R 755 "$EXTRA_ADDONS_DIR"
+# Set permission yang aman tanpa menandai file .py/.xml sebagai executable
+chmod -R a+rX "$EXTRA_ADDONS_DIR"
 
 echo ""
 echo "===================================================================="
-echo "Daftar Modul yang Tersedia di $EXTRA_ADDONS_DIR:"
-ls -la "$EXTRA_ADDONS_DIR"
+echo "Daftar Modul Odoo yang Terdeteksi di $EXTRA_ADDONS_DIR:"
+find "$EXTRA_ADDONS_DIR" -maxdepth 2 -name "__manifest__.py" | sort | sed "s|$EXTRA_ADDONS_DIR/|  - |; s|/__manifest__.py||" || true
 echo "===================================================================="
 echo "Untuk mengaktifkan modul di antarmuka Odoo:"
 echo "1. Buka Odoo dengan hak Administrator."
