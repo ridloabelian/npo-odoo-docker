@@ -1,15 +1,15 @@
 # npo-odoo-docker: Turnkey Production Package untuk ERP Nirlaba Indonesia
 
 [![Docker](https://img.shields.io/badge/Docker-v2%20Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
-[![Odoo](https://img.shields.io/badge/Odoo-19.0%20%7C%2018.0%20LTS-714B67?logo=odoo&logoColor=white)](https://www.odoo.com/)
+[![Odoo](https://img.shields.io/badge/Odoo-20.0%20%7C%2019.0%20%7C%2018.0%20LTS-714B67?logo=odoo&logoColor=white)](https://www.odoo.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17%20%7C%2016%20Alpine-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Caddy](https://img.shields.io/badge/Caddy-2%20Alpine%20(Auto--SSL)-1F88C0?logo=caddy&logoColor=white)](https://caddyserver.com/)
 [![Compliance](https://img.shields.io/badge/Standards-PSAK%20412%20%7C%20PSAK%20109%20%7C%20ISAK%2035-brightgreen)](#standar-dan-regulasi)
 [![License](https://img.shields.io/badge/License-LGPL--3.0-blue.svg)](LICENSE)
 
-**`npo-odoo-docker`** adalah repositori instalasi 1-klik (*Turnkey Production Package*) untuk menggelar sistem ERP Odoo 19 / 18 LTS yang telah dioptimasi khusus untuk ekosistem Lembaga Nirlaba, Organisasi Pengelola Zakat (OPZ), Lembaga Pengelola Wakaf (Nazhir), dan Lembaga Kesejahteraan Sosial (LKS/Panti) di Indonesia.
+**`npo-odoo-docker`** adalah repositori instalasi 1-klik (*Turnkey Production Package*) untuk menggelar sistem ERP Odoo 20 / 19 / 18 LTS yang telah dioptimasi khusus untuk ekosistem Lembaga Nirlaba, Organisasi Pengelola Zakat (OPZ), Lembaga Pengelola Wakaf (Nazhir), dan Lembaga Kesejahteraan Sosial (LKS/Panti) di Indonesia.
 
-Paket ini dirancang untuk dijalankan di VPS Linux (Ubuntu 22.04 LTS / Ubuntu 24.04 LTS) dengan konfigurasi otomatis multi-worker, auto-swap memory, auto-SSL Let's Encrypt, isolasi jaringan penuh (*zero host exposure*), pencadangan terpadu DB + Filestore, dan disaster recovery 1 perintah.
+Paket ini dirancang untuk dijalankan di VPS Linux (Ubuntu 22.04 LTS / Ubuntu 24.04 LTS / Debian 12) dengan konfigurasi otomatis multi-worker, auto-swap memory, auto-SSL Let's Encrypt, isolasi jaringan penuh (*zero host exposure*), pencadangan terpadu DB + Filestore, dan disaster recovery 1 perintah.
 
 ---
 
@@ -32,7 +32,7 @@ Paket ini dirancang untuk dijalankan di VPS Linux (Ubuntu 22.04 LTS / Ubuntu 24.
 
 Sistem menggunakan Docker Compose v2 dengan pemisahan 3 layer layanan yang terisolasi dalam private bridge network:
 
-```
+```text
                             TRAFIK INTERNET (HTTPS / WSS)
                                           │
                                           ▼
@@ -49,9 +49,10 @@ Sistem menggunakan Docker Compose v2 dengan pemisahan 3 layer layanan yang teris
                                   ▼               ▼
                 ┌───────────────────────────────────────────────────┐
                 │              LAYER 2: APPLICATION                │
-                │            (Odoo 19.0 / 18.0 LTS)                 │
-                │   - Multi-Worker Tuning: (Cores * 2) + 1          │
-                │   - Pustaka: openpyxl, qrcode, num2words          │
+                │         (Odoo 20.0 / 19.0 / 18.0 LTS)             │
+                │   - Custom Build: openpyxl, xlsxwriter, qrcode,   │
+                │     num2words, phonenumbers, cryptography         │
+                │   - Multi-Worker Tuning & Healthcheck /web/health │
                 │   - Port 8069 & 8072 ISOLASI INTERNAL (Zero Host) │
                 └─────────────────────────┬─────────────────────────┘
                                           │
@@ -100,11 +101,16 @@ Sistem menggunakan Docker Compose v2 dengan pemisahan 3 layer layanan yang teris
 
 ### Langkah 1: Kloning Repositori di VPS
 
-Masuk ke server VPS Linux Anda melalui SSH, lalu unduh repositori ini:
+Masuk ke server VPS Linux Anda melalui SSH, lalu unduh repositori sesuai versi Odoo pilihan Anda:
 
 ```bash
-git clone https://github.com/ridloabelian/waqf-odoo-docker.git npo-odoo-docker
+# Default branch 19.0 (Odoo 19.0):
+git clone -b 19.0 https://github.com/ridloabelian/npo-odoo-docker.git
 cd npo-odoo-docker
+
+# Atau pilih Odoo 20.0 (branch 20.0 / main) maupun Odoo 18.0 LTS (branch 18.0):
+# git clone -b 20.0 https://github.com/ridloabelian/npo-odoo-docker.git
+# git clone -b 18.0 https://github.com/ridloabelian/npo-odoo-docker.git
 ```
 
 ### Langkah 2: Berikan Izin Eksekusi & Jalankan Setup Wizard
@@ -136,13 +142,13 @@ Masukkan pilihan profil [1/2/3/4] (default: 1):
 ```
 
 Skrip akan secara otomatis:
-1. Memeriksa Docker & Docker Compose v2.
+1. Memeriksa Docker, Docker Compose v2, dan Git.
 2. Mengonfigurasi Swap File 2 GB jika RAM < 8 GB.
-3. Mengunduh dan menata modul Odoo sesuai profil yang dipilih.
-4. Men-generate password acak berkekuatan tinggi untuk Database PostgreSQL & Odoo Master Admin ke `.env`.
-5. Mengompilasi `config/odoo.conf` dengan `addons_path` yang sesuai dan proteksi produksi `list_db = False`.
+3. Mengunduh modul Odoo sesuai profil yang dipilih langsung ke `./extra-addons/`.
+4. Men-generate password acak berkekuatan tinggi untuk PostgreSQL & Odoo Master Admin ke `.env`, sekaligus men-tuning `ODOO_WORKERS` sesuai CPU & RAM VPS.
+5. Mengompilasi `config/odoo.conf` dengan `addons_path` yang sesuai serta mode bootstrap awal `LIST_DB=True` agar database pertama dapat dibuat.
 
-### Langkah 4: Sesuaikan Nama Domain & Email SSL
+### Langkah 4: Sesuaikan Domain, Email SSL & Nama Database di `.env`
 
 Buka file konfigurasi `.env`:
 
@@ -150,33 +156,42 @@ Buka file konfigurasi `.env`:
 nano .env
 ```
 
-Ubah dua variabel berikut:
+Ubah variabel berikut sesuai domain dan nama database organisasi Anda:
 ```ini
 DOMAIN_NAME=erp.yayasananda.or.id
 ACME_EMAIL=admin@yayasananda.or.id
+ODOO_DB_NAME=npo_production
 ```
 *(Pastikan DNS A Record domain Anda sudah diarahkan ke IP publik VPS).*
 
-### Langkah 5: Nyalakan Seluruh Layanan dengan Docker Compose
+### Langkah 5: Build & Nyalakan Seluruh Layanan
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 ```
+Perintah `--build` memastikan image dibangun menggunakan `Dockerfile` lokal yang menyertakan pustaka Python penting (`num2words`, `openpyxl`, `xlsxwriter`, `qrcode[pil]`, `phonenumbers`, `cryptography`).
 
 Pantau proses *startup*:
 ```bash
 docker compose logs -f
 ```
 
-### Langkah 6: Pembuatan Database Pertama Kali
+### Langkah 6: Pembuatan Database Pertama Kali (Bootstrap)
 
 1. Buka browser dan kunjungi:
    ```text
    https://erp.yayasananda.or.id/web/database/manager
    ```
 2. Masukkan **Master Password** yang telah digenerate di file `.env` (lihat baris `ADMIN_PASSWORD=...`).
-3. Buat database baru (misalnya `npo_production`), pilih bahasa **Indonesian (ID)**, dan centang atau hilangkan data demo sesuai kebutuhan.
-4. Setelah database selesai dibuat, sistem akan langsung terkunci aman karena proteksi `list_db = False`.
+3. Buat database baru sesuai `ODOO_DB_NAME` di `.env` (misalnya `npo_production`), pilih bahasa **Indonesian (ID)**, dan tentukan penggunaan data demo sesuai kebutuhan.
+
+### Langkah 7: Wajib Produksi — Kunci Antarmuka Database (`list_db = False`)
+
+Segera setelah database selesai dibuat, jalankan skrip penguncian produksi agar `/web/database/manager` dan `/web/database/selector` tidak dapat diakses publik:
+
+```bash
+./scripts/lock-production.sh
+```
 
 ---
 
@@ -197,8 +212,8 @@ Dikhususkan untuk BAZNAS Provinsi/Kabupaten/Kota, Lembaga Amil Zakat (LAZ Nasion
 - **zakat-odoo-modules**:
   - `zakat_core`: Manajemen Muzakki, Mustahik (8 Asnaf BAZNAS), dan Kalkulator Nisab otomatis (Zakat Maal, Profesi, Fitrah, Pertanian).
   - `l10n_id_zakat_psak109`: Bagan Akun Standar (COA) Dana Zakat, Dana Infak/Sedekah, Dana Amil, dan Dana Non-Halal, Laporan Perubahan Dana PSAK 109.
-  - `zakat_collection`: Penerimaan ZIS, penerbitan Bukti Setor Zakat (BSZ) resmi ber-QR Code untuk pengurangan pajak penghasilan.
   - `zakat_distribution`: Penyaluran dana 8 asnaf (Program Konsumtif & Produktif pemberdayaan ekonomi).
+  - `zakat_simba_export`: Ekspor laporan SiMBA BAZNAS dan penerbitan Bukti Setor Zakat (BSZ) resmi ber-QR Code.
 
 ### Profil 3: Sektor Lembaga Kesejahteraan Sosial / Panti (Kemensos - ISAK 35)
 Dikhususkan untuk Panti Asuhan, Panti Werda/Lansia, Panti Rehabilitasi Disabilitas, dan LKS mitra Kemensos RI.
@@ -207,7 +222,7 @@ Dikhususkan untuk Panti Asuhan, Panti Werda/Lansia, Panti Rehabilitasi Disabilit
   - `lks_core`: Registrasi Pemerlu Pelayanan Kesejahteraan Sosial (PPKS), Buku Induk Panti, kapasitas asrama/kamar.
   - `l10n_id_nonprofit_isak35`: Akuntansi entitas berorientasi nonlaba ISAK 35 (Laporan Posisi Keuangan, Penghasilan Komprehensif, Arus Kas).
   - `lks_social_care`: Asuhan sosial klaster anak, lansia, disabilitas, monitoring tumbuh kembang dan rekam medis sosial.
-  - `lks_balaks_compliance`: Standar instrumen akreditasi Badan Akreditasi Lembaga Kesejahteraan Sosial (BALAKS) Kemensos RI.
+  - `lks_balaks_compliance`: Standar instrumen akreditasi Badan Akreditasi Lembaga Kesejahteraan Sosial (BALAKS) & ekspor SIKS-NG Kemensos RI.
 
 ### Profil 4: Yayasan Terpadu / All-in-One (Wakaf + Zakat + LKS)
 Mengintegrasikan seluruh ekosistem modul nirlaba dalam satu instalasi Odoo untuk organisasi induk atau yayasan filantropi berskala nasional yang mengelola program wakaf, penghimpunan zakat, serta operasional panti asuhan secara bersamaan.
@@ -221,12 +236,12 @@ Odoo dalam mode multi-worker memisahkan proses penanganan HTTP request dan prose
 ### 1. Rumus Perhitungan Worker Ideal:
 $$\text{Workers} = (\text{CPU Cores} \times 2) + 1$$
 
-Contoh rekomendasi:
-- **VPS 2 vCPU**: `ODOO_WORKERS=4` atau `5`
-- **VPS 4 vCPU**: `ODOO_WORKERS=8` atau `9`
-- **VPS 8 vCPU**: `ODOO_WORKERS=17`
+Saat membuat `.env` baru, `init-setup.sh` juga membatasi jumlah worker berdasarkan RAM (`TOTAL_RAM_MB / 768`) agar aman dari OOM:
+- **VPS 2 vCPU / 4 GB**: `ODOO_WORKERS=5`
+- **VPS 4 vCPU / 8 GB**: `ODOO_WORKERS=9`
+- **VPS 8 vCPU / 16 GB**: `ODOO_WORKERS=17`
 
-### 2. Parameter Memori & Timeout di `.env` & `odoo.conf`:
+### 2. Parameter Memori & Timeout di `.env` & `config/odoo.conf`:
 ```ini
 # Batas RAM per worker (2 GB Soft / 2.5 GB Hard)
 ODOO_LIMIT_MEMORY_SOFT=2147483648
@@ -252,38 +267,44 @@ PostgreSQL disetel dengan konfigurasi performa tinggi untuk VPS 4 GB - 16 GB:
 
 ## Keamanan Produksi & list_db = False
 
-Pada lingkungan produksi perbankan syariah dan lembaga publik, antarmuka pembuat database (`/web/database/manager` dan `/web/database/selector`) **wajib dikunci** dari akses publik untuk mencegah:
+Pada lingkungan produksi lembaga publik, antarmuka pengelola database (`/web/database/manager` dan `/web/database/selector`) **wajib dikunci** setelah database selesai dibuat untuk mencegah:
 1. Pihak luar mengetahui nama database yayasan Anda (*database enumeration*).
 2. Serangan *brute force* terhadap Master Password.
-3. Pembuatan database palsu yang membebani disk VPS.
+3. Pembuatan/penghapusan database oleh pihak tidak berwenang.
 
-### Konfigurasi Proteksi `list_db = False`:
-File `config/odoo.conf` secara baku disetel:
-```ini
-list_db = False
-```
+> [!IMPORTANT]
+> Saat `list_db = False`, Odoo memblokir sepenuhnya akses ke `/web/database/manager` dan `/web/database/selector`. Karena itu, `.env.example` memakai `LIST_DB=True` untuk proses *bootstrap* awal, lalu wajib dikunci dengan `./scripts/lock-production.sh` segera setelah database dibuat.
 
-### Prosedur Manajemen Database:
-- **Membuat Database Pertama Kali**:
-  Akses langsung URL lengkap: `https://<domain-anda>/web/database/manager`. Masukkan Master Password dari `.env`.
-- **Mengunci Sistem Kembali (Production Lock)**:
-  Cukup jalankan satu perintah:
+### Prosedur Penguncian & Maintenance:
+- **Mengunci ke Mode Produksi (`list_db = False`)**:
   ```bash
   ./scripts/lock-production.sh
   ```
-  Skrip ini akan memastikan `list_db = False` aktif dan merestart container Odoo web secara *graceful*.
+- **Membuka Sementara untuk Maintenance Database (`list_db = True`)**:
+  ```bash
+  ./scripts/lock-production.sh --unlock
+  ```
+  *(Segera jalankan kembali `./scripts/lock-production.sh` setelah maintenance selesai).*
 
 ---
 
 ## Operasional: Pencadangan & Pemulihan Bencana
 
 ### 1. Pencadangan Otomatis (`scripts/backup.sh`)
-Skrip ini mengekspor Database PostgreSQL (`pg_dump` dikompresi `gzip`) dan seluruh berkas fisik Odoo Filestore (`/var/lib/odoo/filestore`), lalu mengemasnya menjadi arsip tunggal berstempel waktu: `npo_backup_YYYYMMDD_HHMMSS.tar.gz`.
+Skrip ini mengekspor Database PostgreSQL Odoo aktual (`pg_dump` dengan `--no-owner --no-acl` terkompresi `gzip`) beserta Odoo Filestore spesifik database (`/var/lib/odoo/filestore/<nama_db>`), lalu mengemasnya menjadi arsip tunggal: `backups/npo_backup_<nama_db>_YYYYMMDD_HHMMSS.tar.gz`.
 
-Jalankan manual:
-```bash
-./scripts/backup.sh
-```
+- **Backup sesuai `ODOO_DB_NAME` di `.env` (atau auto-discover semua DB Odoo)**:
+  ```bash
+  ./scripts/backup.sh
+  ```
+- **Backup database tertentu**:
+  ```bash
+  ./scripts/backup.sh npo_production
+  ```
+- **Backup seluruh database Odoo non-sistem**:
+  ```bash
+  ./scripts/backup.sh --all
+  ```
 
 #### Otomasi via Cron Job Linux:
 Jadwalkan pencadangan setiap hari pukul 02.00 dini hari dengan retensi lokal 7 hari:
@@ -296,23 +317,27 @@ Tambahkan baris berikut di baris paling bawah:
 ```
 
 ### 2. Pemulihan Bencana 1-Perintah (`scripts/restore.sh`)
-Jika terjadi kerusakan sistem, *human error*, atau Anda memindahkan data ke VPS baru:
+Jika terjadi kerusakan sistem, *human error*, atau migrasi ke VPS baru:
 
 ```bash
-./scripts/restore.sh backups/npo_backup_YYYYMMDD_HHMMSS.tar.gz
+# Memulihkan ke nama database asal yang tercatat di manifest.json (atau ODOO_DB_NAME):
+./scripts/restore.sh backups/npo_backup_npo_production_20260924_120000.tar.gz
+
+# Atau pulihkan ke nama database target tertentu:
+./scripts/restore.sh backups/npo_backup_npo_production_20260924_120000.tar.gz npo_staging
 ```
 Skrip akan:
-1. Meminta konfirmasi pengetikan kata `YA`.
-2. Menghentikan service web Odoo sementara.
-3. Me-reset dan memulihkan seluruh struktur tabel & isi PostgreSQL.
-4. Memulihkan seluruh berkas attachment di Filestore.
-5. Menyalakan kembali service web Odoo.
+1. Memverifikasi integritas arsip dan `manifest.json`, lalu meminta konfirmasi pengetikan `YA`.
+2. Menghentikan sementara service `web` Odoo.
+3. Memutuskan koneksi aktif, me-reset database target pada PostgreSQL, dan memulihkan dump SQL dengan `ON_ERROR_STOP=1`.
+4. Memulihkan seluruh berkas lampiran Filestore ke `/var/lib/odoo/filestore/<target_db>` melalui container sementara dengan kepemilikan `odoo:odoo`.
+5. Menyalakan kembali service `web` Odoo.
 
 ---
 
 ## Dukungan Offsite Cloud Backup (Rclone)
 
-Untuk mencegah kehilangan data jika VPS terbakar atau terjadi insiden di datacenter penyedia hosting, sistem mendukung sinkronisasi otomatis ke penyimpanan cloud offsite menggunakan **Rclone** (Google Drive, AWS S3, Cloudflare R2, MinIO, atau Wasabi).
+Untuk mencegah kehilangan data jika VPS mengalami insiden datacenter, sistem mendukung sinkronisasi otomatis ke penyimpanan cloud offsite menggunakan **Rclone** (Google Drive, AWS S3, Cloudflare R2, MinIO, atau Wasabi).
 
 ### Cara Mengaktifkan:
 1. Pasang rclone di VPS:
@@ -338,25 +363,25 @@ Untuk mencegah kehilangan data jika VPS terbakar atau terjadi insiden di datacen
 ```text
 npo-odoo-docker/
 ├── .env.example                # Template konfigurasi variabel lingkungan
-├── .env                        # File konfigurasi aktif (kredensial & domain)
-├── Dockerfile                  # Odoo 19/18 image dengan dependensi Python lengkap
+├── .env                        # File konfigurasi aktif (kredensial & domain, gitignored)
+├── Dockerfile                  # Custom Odoo 20/19/18 image dengan dependensi Python lengkap
 ├── docker-compose.yml          # Konfigurasi 3-tier: Caddy, Odoo Web, PostgreSQL
-├── init-setup.sh               # Wizard 1-klik instalasi, swap tuning & modul selector
+├── init-setup.sh               # Wizard 1-klik instalasi, swap & worker tuning, modul selector
 ├── README.md                   # Dokumentasi teknis & panduan instalasi
 ├── config/
 │   ├── Caddyfile               # Aturan Reverse Proxy, Auto-SSL & WebSocket 8072
 │   ├── odoo.conf.template      # Template konfigurasi Odoo produksi
-│   └── odoo.conf               # Konfigurasi aktif Odoo
+│   └── odoo.conf               # Konfigurasi aktif Odoo (digenerate init-setup.sh, gitignored)
 ├── scripts/
 │   ├── backup.sh               # Otomasi backup harian DB + Filestore (+ Rclone)
 │   ├── restore.sh              # Skrip pemulihan bencana (Disaster Recovery) 1-klik
-│   ├── lock-production.sh      # Skrip penguncian keamanan list_db = False
-│   └── download-modules.sh     # Utilitas pembaruan modul sektor nirlaba
-├── extra-addons/               # Volume addons yang dimounting ke dalam container
-├── npo-core-modules/           # Modul inti NPO (Kependudukan, Asesmen, Penyaluran)
-├── waqf-odoo-modules/          # Ekosistem Modul Sektor Wakaf (BWI & PSAK 412)
-├── zakat-odoo-modules/         # Ekosistem Modul Sektor Zakat (BAZNAS & PSAK 109)
-├── lks-odoo-modules/           # Ekosistem Modul Sektor LKS/Panti (Kemensos & ISAK 35)
+│   ├── lock-production.sh      # Skrip penguncian/maintenance list_db
+│   └── download-modules.sh     # Utilitas unduh & pembaruan modul sektor nirlaba
+├── extra-addons/               # Volume addons yang dimounting ke /mnt/extra-addons
+│   ├── npo-core-modules/       # Modul inti NPO (diunduh saat setup)
+│   ├── waqf-odoo-modules/      # Modul Sektor Wakaf - PSAK 412 (jika Profil 1 / 4)
+│   ├── zakat-odoo-modules/     # Modul Sektor Zakat - PSAK 109 (jika Profil 2 / 4)
+│   └── lks-odoo-modules/       # Modul Sektor LKS/Panti - ISAK 35 (jika Profil 3 / 4)
 └── backups/                    # Lokasi penyimpanan arsip cadangan lokal (.tar.gz)
 ```
 
@@ -394,9 +419,9 @@ Jika Anda awalnya memilih Profil 1 (Wakaf) lalu ingin beralih ke Profil 4 (All-i
    ```bash
    ./init-setup.sh --profile 4
    ```
-2. Restart container web:
+2. Terapkan perubahan konfigurasi container:
    ```bash
-   docker compose restart web
+   docker compose up -d
    ```
 3. Buka Odoo -> Aktifkan Developer Mode -> Apps -> Update Apps List.
 
@@ -412,7 +437,7 @@ Jika Anda awalnya memilih Profil 1 (Wakaf) lalu ingin beralih ke Profil 4 (All-i
 
 ## Kontribusi & Lisensi
 
-Inisiatif repositori ini dikembangkan secara terbuka untuk memodernisasi tata kelola teknologi informasi organisasi nirlaba, wakaf, dan zakat di Indonesia.
+Inisiatif repositori ini dikembangkan secara terbuka oleh Amal Produktif bersama Forum Wakaf Produktif (FWP) dan Asosiasi Nazhir Indonesia (ANI) untuk memodernisasi tata kelola teknologi informasi organisasi nirlaba, wakaf, dan zakat di Indonesia.
 
 - **Lisensi**: GNU Lesser General Public License v3.0 (LGPL-3.0)
-- **Kompatibilitas**: Odoo 19.0 Community, Odoo 18.0 LTS Community, Odoo Enterprise.
+- **Kompatibilitas**: Odoo 20.0 Community, Odoo 19.0 Community, Odoo 18.0 LTS Community, Odoo Enterprise.

@@ -19,10 +19,49 @@ NC='\033[0m' # No Color
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
+usage() {
+    cat <<EOF
+Penggunaan: $0 [--profile <1|2|3|4>] [-h|--help]
+
+Opsi:
+  --profile <1|2|3|4>  Pilih profil sektor tanpa prompt interaktif:
+                       1 = Sektor Wakaf (BWI - PSAK 412)
+                       2 = Sektor Zakat & Donasi (BAZNAS - PSAK 109)
+                       3 = Sektor LKS / Panti Sosial (Kemensos - ISAK 35)
+                       4 = Yayasan Terpadu / All-in-One
+  -h, --help           Tampilkan bantuan ini
+EOF
+}
+
+SELECTED_PROFILE="${NPO_PROFILE:-}"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --profile)
+            if [[ $# -lt 2 || -z "${2:-}" ]]; then
+                echo -e "${RED}[ERROR] Opsi --profile membutuhkan argumen [1|2|3|4].${NC}" >&2
+                usage
+                exit 1
+            fi
+            SELECTED_PROFILE="$2"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo -e "${RED}[ERROR] Argumen tidak dikenal: $1${NC}" >&2
+            usage
+            exit 1
+            ;;
+    esac
+done
+
 echo -e "${GREEN}======================================================================${NC}"
 echo -e "${BOLD}${CYAN}      NPO ODOO DOCKER - TURNKEY INSTALLATION & PROVISIONING          ${NC}"
 echo -e "${PURPLE}  Sistem ERP Terpadu Nirlaba Indonesia (Wakaf, Zakat & Sosial/LKS)   ${NC}"
-echo -e "${YELLOW}  Standar: BWI (PSAK 412) × BAZNAS (PSAK 109) × Kemensos (ISAK 35)   ${NC}"
+echo -e "${YELLOW}  Standar: BWI (PSAK 412) x BAZNAS (PSAK 109) x Kemensos (ISAK 35)   ${NC}"
 echo -e "${GREEN}======================================================================${NC}"
 echo ""
 
@@ -36,9 +75,9 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 # ------------------------------------------------------------------------------
-# 2. Pengecekan Docker & Docker Compose v2
+# 2. Pengecekan Docker, Docker Compose v2 & Git
 # ------------------------------------------------------------------------------
-echo -e "${BLUE}[1/6] Memeriksa Kesiapan Docker & Docker Compose v2...${NC}"
+echo -e "${BLUE}[1/6] Memeriksa Kesiapan Docker, Docker Compose v2 & Git...${NC}"
 
 if ! command -v docker &> /dev/null; then
     echo -e "${RED}[ERROR] Docker belum terpasang di VPS ini!${NC}"
@@ -55,8 +94,15 @@ if ! docker compose version &> /dev/null; then
     exit 1
 fi
 
+if ! command -v git &> /dev/null; then
+    echo -e "${RED}[ERROR] Git belum terpasang di VPS ini!${NC}"
+    echo -e "${YELLOW}Silakan pasang Git terlebih dahulu: sudo apt-get install -y git${NC}"
+    exit 1
+fi
+
 echo -e "  ${GREEN}✓ Docker terdeteksi:${NC} $(docker --version)"
 echo -e "  ${GREEN}✓ Docker Compose terdeteksi:${NC} $(docker compose version)"
+echo -e "  ${GREEN}✓ Git terdeteksi:${NC} $(git --version)"
 
 # ------------------------------------------------------------------------------
 # 3. Pengecekan & Pembuatan Swap File 2 GB (Jika RAM Server < 8 GB)
@@ -77,20 +123,23 @@ if [[ "$TOTAL_RAM_MB" -lt 8192 ]]; then
         if [[ $EUID -eq 0 ]]; then
             echo -e "  ${BLUE}→ Membuat Swap File 2 GB di /swapfile demi stabilitas proses Odoo...${NC}"
             if [[ ! -f /swapfile ]]; then
-                fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048
+                fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
                 chmod 600 /swapfile
                 mkswap /swapfile
                 swapon /swapfile
-                if ! grep -q '/swapfile' /etc/fstab; then
+                if ! grep -q '^/swapfile ' /etc/fstab 2>/dev/null; then
                     echo '/swapfile none swap sw 0 0' >> /etc/fstab
                 fi
-                sysctl vm.swappiness=10
-                if ! grep -q 'vm.swappiness' /etc/sysctl.conf; then
+                sysctl -w vm.swappiness=10 >/dev/null 2>&1 || true
+                if [[ -d /etc/sysctl.d ]]; then
+                    echo 'vm.swappiness=10' > /etc/sysctl.d/99-npo-odoo.conf
+                elif [[ -f /etc/sysctl.conf ]] && ! grep -q '^vm\.swappiness' /etc/sysctl.conf; then
                     echo 'vm.swappiness=10' >> /etc/sysctl.conf
                 fi
-                echo -e "  ${GREEN}✓ Swap File 2 GB berhasil dibuat, diaktifkan, dan didaftarkan ke /etc/fstab.${NC}"
+                echo -e "  ${GREEN}✓ Swap File 2 GB berhasil dibuat, diaktifkan, dan didaftarkan.${NC}"
             else
                 echo -e "  ${YELLOW}! /swapfile sudah ada namun belum aktif penuh. Menjalankan swapon...${NC}"
+                chmod 600 /swapfile
                 swapon /swapfile 2>/dev/null || true
                 echo -e "  ${GREEN}✓ /swapfile diaktifkan.${NC}"
             fi
@@ -112,21 +161,6 @@ fi
 echo ""
 echo -e "${BLUE}[3/6] Pemilihan Profil Ekosistem Nirlaba...${NC}"
 
-SELECTED_PROFILE="${NPO_PROFILE:-}"
-
-# Parse command line argument jika ada (--profile N)
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --profile)
-            SELECTED_PROFILE="$2"
-            shift 2
-            ;;
-        *)
-            shift
-            ;;
-    esac
-done
-
 if [[ -z "$SELECTED_PROFILE" ]]; then
     echo -e "${CYAN}----------------------------------------------------------------------${NC}"
     echo -e "${BOLD}Pilih Profil Sistem Nirlaba Anda:${NC}"
@@ -139,7 +173,7 @@ if [[ -z "$SELECTED_PROFILE" ]]; then
     echo -e "  ${GREEN}[4] Yayasan Terpadu / All-in-One (Wakaf + Zakat + LKS)${NC}"
     echo -e "      -> Mengunduh seluruh ekosistem modul ke ./extra-addons"
     echo -e "${CYAN}----------------------------------------------------------------------${NC}"
-    
+
     while true; do
         read -r -p "Masukkan pilihan profil [1/2/3/4] (default: 1): " USER_CHOICE
         USER_CHOICE="${USER_CHOICE:-1}"
@@ -191,52 +225,93 @@ echo ""
 echo -e "${BLUE}[4/6] Menyiapkan Variabel Lingkungan (.env)...${NC}"
 
 generate_strong_password() {
+    local raw
     if command -v openssl &> /dev/null; then
-        openssl rand -base64 32 | tr -dc 'a-zA-Z0-9' | head -c 24
+        raw=$(openssl rand -base64 48 | tr -dc 'a-zA-Z0-9')
     else
-        head /dev/urandom | tr -dc 'a-zA-Z0-9' | head -c 24
+        raw=$(dd if=/dev/urandom bs=256 count=1 2>/dev/null | LC_ALL=C tr -dc 'a-zA-Z0-9')
     fi
+    printf '%s' "${raw:0:24}"
+}
+
+escape_sed_repl() {
+    printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'
 }
 
 ENV_FILE=".env"
 ENV_EXAMPLE=".env.example"
 
+set_env_var() {
+    local key="$1"
+    local val="$2"
+    local escaped
+    escaped=$(escape_sed_repl "$val")
+    if grep -q "^${key}=" "$ENV_FILE"; then
+        sed -i "s|^${key}=.*|${key}=${escaped}|g" "$ENV_FILE"
+    else
+        printf '%s=%s\n' "$key" "$val" >> "$ENV_FILE"
+    fi
+}
+
+IS_NEW_ENV=false
 if [[ ! -f "$ENV_FILE" ]]; then
     if [[ -f "$ENV_EXAMPLE" ]]; then
         cp "$ENV_EXAMPLE" "$ENV_FILE"
-        echo -e "  ${GREEN}✓ File .env berhasil dibuat dari template .env.example${NC}"
+        chmod 600 "$ENV_FILE"
+        IS_NEW_ENV=true
+        echo -e "  ${GREEN}✓ File .env berhasil dibuat dari template .env.example (chmod 600)${NC}"
     else
         echo -e "${RED}[ERROR] File .env.example tidak ditemukan!${NC}"
         exit 1
     fi
+else
+    chmod 600 "$ENV_FILE"
 fi
 
-# Generate Password Acak Kuat
+# Generate Password Acak Kuat jika masih placeholder
 RAND_DB_PASS=$(generate_strong_password)
 RAND_ADMIN_PASS=$(generate_strong_password)
 
-if grep -q "GantiDenganPasswordDatabaseYangSangatKuatDanAman123!" "$ENV_FILE"; then
-    sed -i "s|POSTGRES_PASSWORD=GantiDenganPasswordDatabaseYangSangatKuatDanAman123!|POSTGRES_PASSWORD=${RAND_DB_PASS}|g" "$ENV_FILE"
+if grep -q "^POSTGRES_PASSWORD=GantiDenganPasswordDatabaseYangSangatKuatDanAman123!$" "$ENV_FILE"; then
+    set_env_var "POSTGRES_PASSWORD" "$RAND_DB_PASS"
     echo -e "  ${GREEN}✓ Generated Password Database PostgreSQL yang kuat secara otomatis.${NC}"
 fi
 
-if grep -q "GantiDenganMasterPasswordOdooYangSangatKuatDanAman123!" "$ENV_FILE"; then
-    sed -i "s|ADMIN_PASSWORD=GantiDenganMasterPasswordOdooYangSangatKuatDanAman123!|ADMIN_PASSWORD=${RAND_ADMIN_PASS}|g" "$ENV_FILE"
+if grep -q "^ADMIN_PASSWORD=GantiDenganMasterPasswordOdooYangSangatKuatDanAman123!$" "$ENV_FILE"; then
+    set_env_var "ADMIN_PASSWORD" "$RAND_ADMIN_PASS"
     echo -e "  ${GREEN}✓ Generated Odoo Master Admin Password yang kuat secara otomatis.${NC}"
 fi
 
-# Update Profil & Addons Path di .env
-if grep -q "^NPO_PROFILE=" "$ENV_FILE"; then
-    sed -i "s|^NPO_PROFILE=.*|NPO_PROFILE=${SELECTED_PROFILE}|g" "$ENV_FILE"
-else
-    echo "NPO_PROFILE=${SELECTED_PROFILE}" >> "$ENV_FILE"
+# Auto-tuning ODOO_WORKERS hanya saat pembuatan .env baru
+if [[ "$IS_NEW_ENV" == "true" ]]; then
+    CPU_CORES=$(nproc 2>/dev/null || echo "2")
+    if [[ ! "$CPU_CORES" =~ ^[0-9]+$ || "$CPU_CORES" -lt 1 ]]; then
+        CPU_CORES=2
+    fi
+    IDEAL_WORKERS=$(( CPU_CORES * 2 + 1 ))
+    RAM_CAP_WORKERS=$(( TOTAL_RAM_MB / 768 ))
+    if [[ "$RAM_CAP_WORKERS" -lt 2 ]]; then
+        RAM_CAP_WORKERS=2
+    fi
+    AUTO_WORKERS=$(( IDEAL_WORKERS < RAM_CAP_WORKERS ? IDEAL_WORKERS : RAM_CAP_WORKERS ))
+    if [[ "$AUTO_WORKERS" -lt 2 ]]; then
+        AUTO_WORKERS=2
+    elif [[ "$AUTO_WORKERS" -gt 17 ]]; then
+        AUTO_WORKERS=17
+    fi
+    set_env_var "ODOO_WORKERS" "$AUTO_WORKERS"
+    echo -e "  ${GREEN}✓ Auto-tuned ODOO_WORKERS:${NC} ${AUTO_WORKERS} (${CPU_CORES} vCPU, ${TOTAL_RAM_MB} MB RAM)"
 fi
 
-if grep -q "^ODOO_ADDONS_PATH=" "$ENV_FILE"; then
-    sed -i "s|^ODOO_ADDONS_PATH=.*|ODOO_ADDONS_PATH=${ADDONS_PATH}|g" "$ENV_FILE"
-else
-    echo "ODOO_ADDONS_PATH=${ADDONS_PATH}" >> "$ENV_FILE"
-fi
+# Update Profil & Addons Path di .env
+set_env_var "NPO_PROFILE" "$SELECTED_PROFILE"
+set_env_var "ODOO_ADDONS_PATH" "$ADDONS_PATH"
+
+# Muat variabel dari .env sebelum menyinkronkan modul (MODULES_BRANCH, *_REPO, dll.)
+set -a
+# shellcheck source=/dev/null
+source "$ENV_FILE"
+set +a
 
 # ------------------------------------------------------------------------------
 # 6. Unduh / Sinkronkan Ekosistem Modul ke ./extra-addons
@@ -244,50 +319,93 @@ fi
 echo ""
 echo -e "${BLUE}[5/6] Mengunduh & Menyiapkan Modul untuk ${PROFILE_LABEL}...${NC}"
 
-mkdir -p ./extra-addons
-mkdir -p ./backups
-mkdir -p ./config
+mkdir -p ./extra-addons ./backups ./config
 
-# Helper untuk mengunduh atau menyalin modul
+# Bersihkan symlink warisan di tingkat atas ./extra-addons (jika ada)
+find ./extra-addons -maxdepth 1 -type l -delete 2>/dev/null || true
+
+get_repo_url() {
+    local repo_name="$1"
+    case "$repo_name" in
+        npo-core-modules)
+            printf '%s' "${NPO_CORE_REPO:-https://github.com/ridloabelian/npo-core-modules.git}"
+            ;;
+        waqf-odoo-modules)
+            printf '%s' "${WAQF_MODULES_REPO:-https://github.com/ridloabelian/waqf-odoo-modules.git}"
+            ;;
+        zakat-odoo-modules)
+            printf '%s' "${ZAKAT_MODULES_REPO:-https://github.com/ridloabelian/zakat-odoo-modules.git}"
+            ;;
+        lks-odoo-modules)
+            printf '%s' "${LKS_MODULES_REPO:-https://github.com/ridloabelian/lks-odoo-modules.git}"
+            ;;
+        *)
+            printf 'https://github.com/ridloabelian/%s.git' "$repo_name"
+            ;;
+    esac
+}
+
 sync_repo() {
     local REPO_NAME="$1"
-    local REPO_URL_DEFAULT="https://github.com/ridloabelian/${REPO_NAME}.git"
+    local REPO_URL
+    REPO_URL=$(get_repo_url "$REPO_NAME")
     local TARGET_DIR="./extra-addons/${REPO_NAME}"
     local LOCAL_SOURCE="./${REPO_NAME}"
-    local BRANCH="${MODULES_BRANCH:-19.0}"
+    local PRIMARY_BRANCH="${MODULES_BRANCH:-19.0}"
+    local -a CANDIDATE_BRANCHES=("$PRIMARY_BRANCH")
+    local b
+
+    if [[ "$PRIMARY_BRANCH" != "main" ]]; then
+        CANDIDATE_BRANCHES+=("main")
+    fi
 
     echo -e "  ${CYAN}→ Memproses repositori modul:${NC} ${BOLD}${REPO_NAME}${NC}"
 
-    # 1. Jika direktori lokal sudah tersedia di project root
+    # 1. Jika direktori sumber lokal tersedia di project root
     if [[ -d "$LOCAL_SOURCE" ]]; then
         echo -e "    Menggunakan sumber lokal: ${LOCAL_SOURCE}"
         rm -rf "$TARGET_DIR"
         cp -r "$LOCAL_SOURCE" "$TARGET_DIR"
-    # 2. Jika sudah ada git repo di target
-    elif [[ -d "$TARGET_DIR/.git" ]]; then
-        echo -e "    Memperbarui modul via git pull..."
-        git -C "$TARGET_DIR" checkout "$BRANCH" 2>/dev/null || true
-        git -C "$TARGET_DIR" pull --ff-only 2>/dev/null || true
-    # 3. Kloning dari remote git
-    else
-        echo -e "    Mengunduh dari remote: ${REPO_URL_DEFAULT} (branch: ${BRANCH})..."
-        if git clone --branch "$BRANCH" --depth 1 "$REPO_URL_DEFAULT" "$TARGET_DIR" 2>/dev/null; then
-            echo -e "    ${GREEN}✓ Kloning modul ${REPO_NAME} berhasil.${NC}"
-        else
-            echo -e "    ${YELLOW}! Repositori remote belum dapat diakses langsung. Menyiapkan struktur lokal fallback...${NC}"
-            mkdir -p "$TARGET_DIR"
-        fi
+        return 0
     fi
 
-    # Buat symlink individual modul ke ./extra-addons agar Odoo mudah mengenali
-    if [[ -d "$TARGET_DIR" ]]; then
-        for item in "$TARGET_DIR"/*; do
-            if [[ -d "$item" && -f "$item/__manifest__.py" ]]; then
-                local module_name
-                module_name=$(basename "$item")
-                ln -sfn "../${REPO_NAME}/${module_name}" "./extra-addons/${module_name}" 2>/dev/null || true
+    # 2. Jika sudah ada git repo di target
+    if [[ -d "$TARGET_DIR/.git" ]]; then
+        if [[ -n "$(git -C "$TARGET_DIR" status --porcelain 2>/dev/null)" ]]; then
+            echo -e "    ${YELLOW}[WARN] Working tree ${TARGET_DIR} memiliki perubahan lokal; lewati update otomatis.${NC}"
+            return 0
+        fi
+
+        echo -e "    Memperbarui modul via shallow fetch..."
+        local updated=false
+        for b in "${CANDIDATE_BRANCHES[@]}"; do
+            if git -C "$TARGET_DIR" fetch --depth 1 origin "$b" 2>/dev/null; then
+                git -C "$TARGET_DIR" checkout -B "$b" FETCH_HEAD >/dev/null 2>&1
+                echo -e "    ${GREEN}✓ Modul ${REPO_NAME} diperbarui ke branch ${b}.${NC}"
+                updated=true
+                break
             fi
         done
+        if [[ "$updated" != "true" ]]; then
+            echo -e "    ${YELLOW}[WARN] Gagal mengambil pembaruan remote untuk ${REPO_NAME}; mempertahankan versi lokal.${NC}"
+        fi
+        return 0
+    fi
+
+    # 3. Kloning baru dari remote git (dengan fallback branch berurutan)
+    echo -e "    Mengunduh dari remote: ${REPO_URL} (branch target: ${PRIMARY_BRANCH})..."
+    local cloned=false
+    for b in "${CANDIDATE_BRANCHES[@]}"; do
+        if git clone --branch "$b" --depth 1 "$REPO_URL" "$TARGET_DIR" 2>/dev/null; then
+            echo -e "    ${GREEN}✓ Kloning modul ${REPO_NAME} (branch ${b}) berhasil.${NC}"
+            cloned=true
+            break
+        fi
+    done
+
+    if [[ "$cloned" != "true" ]]; then
+        echo -e "    ${YELLOW}[WARN] Repositori remote ${REPO_URL} tidak dapat diakses saat ini. Menyiapkan direktori kosong fallback.${NC}"
+        mkdir -p "$TARGET_DIR"
     fi
 }
 
@@ -295,19 +413,10 @@ for repo in "${REQUIRED_REPOS[@]}"; do
     sync_repo "$repo"
 done
 
-# Pastikan modul waqf yang sudah ada di root juga terlink jika Profil 1 atau 4
-if [[ "$SELECTED_PROFILE" == "1" || "$SELECTED_PROFILE" == "4" ]]; then
-    for w_mod in waqf_core waqf_distribution waqf_asset_management l10n_id_waqf_psak112; do
-        if [[ -d "./${w_mod}" && -f "./${w_mod}/__manifest__.py" ]]; then
-            ln -sfn "../${w_mod}" "./extra-addons/${w_mod}" 2>/dev/null || true
-        fi
-    done
-fi
-
-# Set izin akses direktori
-chmod -R 755 ./extra-addons
-chmod -R 755 ./config
-chmod -R 755 ./scripts
+# Set izin akses direktori secara aman (tidak menandai file Python/XML sebagai executable)
+chmod -R a+rX ./extra-addons
+chmod 755 ./config ./scripts
+chmod 644 ./config/Caddyfile ./config/odoo.conf.template
 chmod -R 700 ./backups
 chmod +x ./scripts/*.sh
 
@@ -317,29 +426,47 @@ echo -e "  ${GREEN}✓ Ekosistem modul berhasil disiapkan di ./extra-addons${NC}
 # 7. Sinkronisasi config/odoo.conf dari config/odoo.conf.template
 # ------------------------------------------------------------------------------
 echo ""
-echo -e "${BLUE}[6/6] Mengonfigurasi config/odoo.conf & Keamanan list_db = False...${NC}"
+echo -e "${BLUE}[6/6] Mengonfigurasi config/odoo.conf...${NC}"
 
-# Baca nilai aktual dari .env
-CURRENT_ADMIN_PASS=$(grep -E '^ADMIN_PASSWORD=' "$ENV_FILE" | cut -d '=' -f2-)
-CURRENT_WORKERS=$(grep -E '^ODOO_WORKERS=' "$ENV_FILE" | cut -d '=' -f2- || echo "4")
-CURRENT_LIMIT_SOFT=$(grep -E '^ODOO_LIMIT_MEMORY_SOFT=' "$ENV_FILE" | cut -d '=' -f2- || echo "2147483648")
-CURRENT_LIMIT_HARD=$(grep -E '^ODOO_LIMIT_MEMORY_HARD=' "$ENV_FILE" | cut -d '=' -f2- || echo "2684354560")
-CURRENT_TIME_CPU=$(grep -E '^ODOO_LIMIT_TIME_CPU=' "$ENV_FILE" | cut -d '=' -f2- || echo "600")
-CURRENT_TIME_REAL=$(grep -E '^ODOO_LIMIT_TIME_REAL=' "$ENV_FILE" | cut -d '=' -f2- || echo "1200")
-CURRENT_LIST_DB=$(grep -E '^LIST_DB=' "$ENV_FILE" | cut -d '=' -f2- || echo "False")
-
-if [[ -f "config/odoo.conf.template" ]]; then
-    sed -e "s|\${ADMIN_PASSWORD}|${CURRENT_ADMIN_PASS}|g" \
-        -e "s|\${ODOO_WORKERS}|${CURRENT_WORKERS}|g" \
-        -e "s|\${ODOO_LIMIT_MEMORY_SOFT}|${CURRENT_LIMIT_SOFT}|g" \
-        -e "s|\${ODOO_LIMIT_MEMORY_HARD}|${CURRENT_LIMIT_HARD}|g" \
-        -e "s|\${ODOO_LIMIT_TIME_CPU}|${CURRENT_TIME_CPU}|g" \
-        -e "s|\${ODOO_LIMIT_TIME_REAL}|${CURRENT_TIME_REAL}|g" \
-        -e "s|\${LIST_DB}|${CURRENT_LIST_DB}|g" \
-        -e "s|\${ODOO_ADDONS_PATH}|${ADDONS_PATH}|g" \
-        config/odoo.conf.template > config/odoo.conf
-    echo -e "  ${GREEN}✓ config/odoo.conf berhasil digenerate dengan addons_path & parameter produksi.${NC}"
+if [[ -d "config/odoo.conf" ]]; then
+    echo -e "${RED}[ERROR] 'config/odoo.conf' berupa direktori (kemungkinan terbuat otomatis oleh Docker sebelum setup).${NC}"
+    echo -e "${YELLOW}Hapus direktori tersebut terlebih dahulu lalu jalankan ulang setup:${NC}"
+    echo -e "  rm -rf config/odoo.conf && ./init-setup.sh --profile ${SELECTED_PROFILE}"
+    exit 1
 fi
+
+if [[ ! -f "config/odoo.conf.template" ]]; then
+    echo -e "${RED}[ERROR] File config/odoo.conf.template tidak ditemukan!${NC}"
+    exit 1
+fi
+
+CURRENT_ADMIN_PASS="${ADMIN_PASSWORD:-}"
+CURRENT_WORKERS="${ODOO_WORKERS:-4}"
+CURRENT_LIMIT_SOFT="${ODOO_LIMIT_MEMORY_SOFT:-2147483648}"
+CURRENT_LIMIT_HARD="${ODOO_LIMIT_MEMORY_HARD:-2684354560}"
+CURRENT_TIME_CPU="${ODOO_LIMIT_TIME_CPU:-600}"
+CURRENT_TIME_REAL="${ODOO_LIMIT_TIME_REAL:-1200}"
+CURRENT_LIST_DB="${LIST_DB:-True}"
+CURRENT_DBFILTER="${ODOO_DBFILTER:-.*}"
+
+sed -e "s|\${ADMIN_PASSWORD}|$(escape_sed_repl "$CURRENT_ADMIN_PASS")|g" \
+    -e "s|\${ODOO_WORKERS}|$(escape_sed_repl "$CURRENT_WORKERS")|g" \
+    -e "s|\${ODOO_LIMIT_MEMORY_SOFT}|$(escape_sed_repl "$CURRENT_LIMIT_SOFT")|g" \
+    -e "s|\${ODOO_LIMIT_MEMORY_HARD}|$(escape_sed_repl "$CURRENT_LIMIT_HARD")|g" \
+    -e "s|\${ODOO_LIMIT_TIME_CPU}|$(escape_sed_repl "$CURRENT_TIME_CPU")|g" \
+    -e "s|\${ODOO_LIMIT_TIME_REAL}|$(escape_sed_repl "$CURRENT_TIME_REAL")|g" \
+    -e "s|\${LIST_DB}|$(escape_sed_repl "$CURRENT_LIST_DB")|g" \
+    -e "s|\${ODOO_DBFILTER}|$(escape_sed_repl "$CURRENT_DBFILTER")|g" \
+    -e "s|\${ODOO_ADDONS_PATH}|$(escape_sed_repl "$ADDONS_PATH")|g" \
+    config/odoo.conf.template > config/odoo.conf
+
+if grep -qE '\$\{[A-Z0-9_]+\}' config/odoo.conf; then
+    echo -e "${RED}[ERROR] Masih terdapat placeholder yang belum tersubstitusi di config/odoo.conf!${NC}"
+    exit 1
+fi
+
+chmod 644 config/odoo.conf
+echo -e "  ${GREEN}✓ config/odoo.conf berhasil digenerate (chmod 644, dapat dibaca user container odoo).${NC}"
 
 # ------------------------------------------------------------------------------
 # RANGKUMAN & PETUNJUK DEPLOY PRODUKSI
@@ -351,26 +478,30 @@ echo -e "${GREEN}===============================================================
 echo ""
 echo -e "${BOLD}Informasi Konfigurasi Sistem:${NC}"
 echo -e "  - Profil Terpilih   : ${CYAN}${PROFILE_LABEL}${NC}"
+echo -e "  - Branch Modul      : ${CYAN}${MODULES_BRANCH:-19.0}${NC}"
 echo -e "  - Addons Path       : ${PURPLE}${ADDONS_PATH}${NC}"
+echo -e "  - Database Produksi : ${CYAN}${ODOO_DB_NAME:-npo_production}${NC}"
 echo -e "  - Database Password : ${YELLOW}(Tersimpan aman di file .env)${NC}"
 echo -e "  - Master Password   : ${YELLOW}${CURRENT_ADMIN_PASS}${NC}"
-echo -e "  - Proteksi list_db  : ${GREEN}${CURRENT_LIST_DB}${NC} (Database selector terproteksi)"
+echo -e "  - Status list_db    : ${YELLOW}${CURRENT_LIST_DB}${NC} (Aktif sementara untuk bootstrap database awal)"
 echo ""
 echo -e "${BOLD}${YELLOW}LANGKAH BERIKUTNYA UNTUK MENJALANKAN:${NC}"
-echo -e "1. Sesuaikan nama domain dan email SSL di ${CYAN}.env${NC}:"
+echo -e "1. Sesuaikan domain, email SSL, dan nama DB Odoo di ${CYAN}.env${NC}:"
 echo -e "   ${BLUE}nano .env${NC}"
-echo -e "   (Set ${CYAN}DOMAIN_NAME=erp.yayasananda.or.id${NC} dan ${CYAN}ACME_EMAIL=admin@yayasananda.or.id${NC})"
+echo -e "   (Set ${CYAN}DOMAIN_NAME=erp.yayasananda.or.id${NC}, ${CYAN}ACME_EMAIL=admin@yayasananda.or.id${NC}, ${CYAN}ODOO_DB_NAME=${ODOO_DB_NAME:-npo_production}${NC})"
 echo ""
-echo -e "2. Jalankan sistem Odoo dengan 1 perintah Docker Compose:"
-echo -e "   ${GREEN}docker compose up -d${NC}"
+echo -e "2. Build image Odoo (dengan pustaka Python NPO) dan jalankan seluruh layanan:"
+echo -e "   ${GREEN}docker compose up -d --build${NC}"
 echo ""
-echo -e "3. Inisiasi Database Pertama Kali:"
+echo -e "3. Buat Database Pertama Kali (Bootstrap):"
 echo -e "   - Buka browser: ${PURPLE}https://<domain-anda>/web/database/manager${NC}"
-echo -e "   - Masukkan Master Password di atas untuk membuat database yayasan Anda."
-echo -e "   - Setelah database terbuat, proteksi ${CYAN}list_db = False${NC} akan mengunci"
-echo -e "     akses publik sehingga database tidak dapat diubah/dihapus sembarangan."
+echo -e "   - Masukkan Master Password di atas dan buat database bernama ${CYAN}${ODOO_DB_NAME:-npo_production}${NC}."
 echo ""
-echo -e "4. Pemantauan Log & Manajemen:"
+echo -e "4. ${RED}WAJIB PRODUKSI${NC} — Kunci Database Manager setelah database selesai dibuat:"
+echo -e "   ${GREEN}./scripts/lock-production.sh${NC}"
+echo -e "   (Mengubah ${CYAN}list_db = False${NC} di .env & config/odoo.conf lalu merestart Odoo)"
+echo ""
+echo -e "5. Pemantauan Log & Backup:"
 echo -e "   - Cek log sistem: ${BLUE}docker compose logs -f${NC}"
 echo -e "   - Backup data   : ${BLUE}./scripts/backup.sh${NC}"
 echo -e "   - Restore data  : ${BLUE}./scripts/restore.sh backups/<nama_file_backup>.tar.gz${NC}"
